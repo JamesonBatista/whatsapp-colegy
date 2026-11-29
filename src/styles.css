@@ -95,6 +95,21 @@ a {
   animation: spin 0.9s linear infinite;
 }
 
+.splash-slow {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  align-items: center;
+  max-width: 320px;
+  padding: 0 24px;
+  text-align: center;
+  color: var(--muted);
+}
+
+.splash-slow p {
+  margin: 0 0 6px;
+}
+
 @keyframes spin {
   to {
     transform: rotate(360deg);

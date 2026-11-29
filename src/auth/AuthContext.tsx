@@ -52,6 +52,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profileReady, setProfileReady] = useState(false);
   const [adminUid, setAdminUid] = useState<string | null | undefined>(undefined);
   const registering = useRef(false);
+  const approvedRef = useRef(false);
+  const profileSeen = useRef(false);
 
   useEffect(() => {
     return onAuthStateChanged(auth, (next) => {
@@ -69,18 +71,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!uid) return;
+    approvedRef.current = false;
+    profileSeen.current = false;
     return onSnapshot(
       doc(db, "users", uid),
       { includeMetadataChanges: true },
       (snap) => {
         if (snap.exists()) {
           const next = toUser(snap);
-          // Só libera o acesso aos dados depois que o servidor confirma a aprovação:
-          // as regras de segurança consultam o status no servidor, não no cache local.
-          if (next?.status === "approved" && snap.metadata.hasPendingWrites) return;
+          // Na mudança de pendente para aprovado, espera o servidor confirmar: as regras
+          // de segurança consultam o status no servidor, não no cache local. Numa
+          // abertura a frio o perfil já aprovado é usado direto, mesmo sem internet.
+          if (next?.status === "approved" && snap.metadata.hasPendingWrites && !approvedRef.current && profileSeen.current) return;
+          profileSeen.current = true;
+          approvedRef.current = next?.status === "approved";
           setProfile(next);
           setProfileReady(true);
-        } else if (!registering.current && auth.currentUser) {
+        } else if (!snap.metadata.fromCache && !registering.current && auth.currentUser) {
           // Conta criada sem perfil (por exemplo, falha de rede no cadastro): recria.
           const email = auth.currentUser.email ?? "";
           const username = email.split("@")[0];
