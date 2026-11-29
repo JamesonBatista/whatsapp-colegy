@@ -7,9 +7,10 @@ export interface UserProfile {
   status: UserStatus;
   createdAt: Date | null;
   lastSeen: Date | null;
+  photoData: string | null;
 }
 
-export type MessageType = "text" | "image" | "audio";
+export type MessageType = "text" | "image" | "audio" | "sticker";
 
 export interface LastMessage {
   text: string;

@@ -78,5 +78,6 @@ describe("misc helpers", () => {
     expect(messagePreview("image", "")).toBe("Foto");
     expect(messagePreview("image", "olha")).toBe("Foto: olha");
     expect(messagePreview("audio", "")).toBe("Mensagem de voz");
+    expect(messagePreview("sticker", "😀")).toBe("Figurinha");
   });
 });

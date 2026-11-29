@@ -33,7 +33,7 @@ function Placeholder() {
   return (
     <div className="placeholder">
       <img src="/icon.svg" alt="" width={96} height={96} />
-      <h2>Colegy Chat</h2>
+      <h2>Conversas</h2>
       <p>Escolha uma conversa ao lado ou comece uma nova.</p>
     </div>
   );

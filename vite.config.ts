@@ -9,8 +9,8 @@ export default defineConfig({
       registerType: "autoUpdate",
       includeAssets: ["icon.svg", "apple-touch-icon.png"],
       manifest: {
-        name: "Colegy Chat",
-        short_name: "Colegy",
+        name: "Conversas",
+        short_name: "Conversas",
         description: "Conversas entre amigas da escola",
         lang: "pt-BR",
         start_url: "/",

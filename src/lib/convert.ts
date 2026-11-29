@@ -20,6 +20,7 @@ export function toUser(snap: AnySnap): UserProfile | null {
     status: data.status ?? "pending",
     createdAt: toDate(data.createdAt),
     lastSeen: toDate(data.lastSeen),
+    photoData: data.photoData ?? null,
   };
 }
 

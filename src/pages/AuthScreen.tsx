@@ -48,7 +48,7 @@ export function AuthScreen() {
       <div className="auth-card">
         <div className="brand">
           <img src="/icon.svg" alt="" width={72} height={72} />
-          <h1>Colegy Chat</h1>
+          <h1>Conversas</h1>
           <p>Conversas entre amigas da escola</p>
         </div>
 

@@ -7,7 +7,7 @@ import { CallOverlay } from "./call/CallOverlay";
 function Splash() {
   return (
     <div className="splash">
-      <div className="splash-logo">Colegy</div>
+      <div className="splash-logo">Conversas</div>
       <div className="spinner" />
     </div>
   );

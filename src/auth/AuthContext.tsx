@@ -19,7 +19,7 @@ import {
   updateProfile,
   type User,
 } from "firebase/auth";
-import { doc, onSnapshot, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
+import { deleteField, doc, onSnapshot, serverTimestamp, setDoc, updateDoc } from "firebase/firestore";
 import { auth, db } from "../firebase";
 import { toUser } from "../lib/convert";
 import { clearUserStore } from "../lib/userStore";
@@ -40,6 +40,7 @@ interface AuthValue {
   claimAdmin: () => Promise<void>;
   updateDisplayName: (displayName: string) => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
+  updatePhoto: (photoData: string | null) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthValue | null>(null);
@@ -70,9 +71,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!uid) return;
     return onSnapshot(
       doc(db, "users", uid),
+      { includeMetadataChanges: true },
       (snap) => {
         if (snap.exists()) {
-          setProfile(toUser(snap));
+          const next = toUser(snap);
+          // Só libera o acesso aos dados depois que o servidor confirma a aprovação:
+          // as regras de segurança consultam o status no servidor, não no cache local.
+          if (next?.status === "approved" && snap.metadata.hasPendingWrites) return;
+          setProfile(next);
           setProfileReady(true);
         } else if (!registering.current && auth.currentUser) {
           // Conta criada sem perfil (por exemplo, falha de rede no cadastro): recria.
@@ -150,6 +156,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await updatePassword(current, newPassword);
   }, []);
 
+  const updatePhoto = useCallback(async (photoData: string | null) => {
+    const current = auth.currentUser;
+    if (!current) return;
+    await updateDoc(doc(db, "users", current.uid), { photoData: photoData ?? deleteField() });
+  }, []);
+
   const value = useMemo<AuthValue>(
     () => ({
       loading: !authReady || (!!user && !profileReady),
@@ -163,8 +175,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       claimAdmin,
       updateDisplayName,
       changePassword,
+      updatePhoto,
     }),
-    [authReady, user, profile, profileReady, adminUid, signUp, signIn, signOut, claimAdmin, updateDisplayName, changePassword],
+    [authReady, user, profile, profileReady, adminUid, signUp, signIn, signOut, claimAdmin, updateDisplayName, changePassword, updatePhoto],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

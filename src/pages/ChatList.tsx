@@ -24,7 +24,7 @@ function ChatRow({ chat, selfUid, active }: { chat: Chat; selfUid: string; activ
 
   return (
     <Link to={`/c/${chat.id}`} className={`chat-row ${active ? "active" : ""}`}>
-      <Avatar name={name} seed={other?.uid ?? chat.id} group={chat.isGroup} online={!chat.isGroup && isOnline(other?.lastSeen ?? null)} />
+      <Avatar name={name} seed={other?.uid ?? chat.id} group={chat.isGroup} photo={other?.photoData} online={!chat.isGroup && isOnline(other?.lastSeen ?? null)} />
       <div className="chat-row-body">
         <div className="chat-row-top">
           <span className="chat-row-name">{name}</span>
@@ -122,13 +122,13 @@ export function ChatList() {
 
   const total = useMemo(() => chats.reduce((sum, chat) => sum + (chat.unread[selfUid] ?? 0), 0), [chats, selfUid]);
   useEffect(() => {
-    document.title = total > 0 ? `(${total}) Colegy Chat` : "Colegy Chat";
+    document.title = total > 0 ? `(${total}) Conversas` : "Conversas";
   }, [total]);
 
   return (
     <div className="chat-list">
       <header className="topbar">
-        <h1>Colegy</h1>
+        <h1>Conversas</h1>
         <div className="topbar-actions">
           <button className="icon-button" onClick={() => navigate("/novo")} aria-label="Nova conversa">
             <Icon name="add" />

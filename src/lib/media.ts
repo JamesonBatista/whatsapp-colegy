@@ -60,6 +60,80 @@ export async function prepareImage(file: File): Promise<PreparedImage> {
   }
 }
 
+function canvasToDataUrl(canvas: HTMLCanvasElement, type: string, quality: number): string {
+  return canvas.toDataURL(type, quality);
+}
+
+function drawCover(bitmap: ImageBitmap, width: number, height: number, background: string | null): HTMLCanvasElement {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("canvas unavailable");
+  if (background) {
+    context.fillStyle = background;
+    context.fillRect(0, 0, width, height);
+  }
+  const scale = Math.max(width / bitmap.width, height / bitmap.height);
+  const drawWidth = bitmap.width * scale;
+  const drawHeight = bitmap.height * scale;
+  context.drawImage(bitmap, (width - drawWidth) / 2, (height - drawHeight) / 2, drawWidth, drawHeight);
+  return canvas;
+}
+
+/** Foto de perfil: recorte quadrado no centro, JPEG pequeno (cabe com folga em 60 mil caracteres). */
+export async function prepareProfilePhoto(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file);
+  try {
+    for (const [size, quality] of [[256, 0.8], [192, 0.7], [128, 0.65]] as const) {
+      const dataUrl = canvasToDataUrl(drawCover(bitmap, size, size, "#ffffff"), "image/jpeg", quality);
+      if (dataUrl.length <= 55_000) return dataUrl;
+    }
+    throw new Error("photo too large");
+  } finally {
+    bitmap.close();
+  }
+}
+
+/** Plano de fundo das conversas: JPEG de até 320 mil caracteres, em proporção de celular. */
+export async function prepareWallpaper(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file);
+  try {
+    for (const [width, height, quality] of [[720, 1280, 0.6], [540, 960, 0.5], [405, 720, 0.45]] as const) {
+      const dataUrl = canvasToDataUrl(drawCover(bitmap, width, height, "#000000"), "image/jpeg", quality);
+      if (dataUrl.length <= 300_000) return dataUrl;
+    }
+    throw new Error("wallpaper too large");
+  } finally {
+    bitmap.close();
+  }
+}
+
+/** Figurinha: recorte quadrado de 256 px; WebP quando o navegador codifica, senão JPEG. */
+export async function prepareSticker(file: File): Promise<string> {
+  const bitmap = await createImageBitmap(file);
+  try {
+    for (const [size, quality] of [[320, 0.8], [256, 0.7], [192, 0.6]] as const) {
+      const canvas = drawCover(bitmap, size, size, "#ffffff");
+      let dataUrl = canvasToDataUrl(canvas, "image/webp", quality);
+      if (!dataUrl.startsWith("data:image/webp")) dataUrl = canvasToDataUrl(canvas, "image/jpeg", quality);
+      if (dataUrl.length <= 150_000) return dataUrl;
+    }
+    throw new Error("sticker too large");
+  } finally {
+    bitmap.close();
+  }
+}
+
+/** GIFs animados não podem ser recomprimidos no navegador, então só passam se já forem pequenos. */
+export const MAX_GIF_BYTES = 680_000;
+
+export async function readGif(file: File): Promise<string> {
+  if (file.type !== "image/gif") throw new Error("not a gif");
+  if (file.size > MAX_GIF_BYTES) throw new Error("gif too large");
+  return blobToDataUrl(file);
+}
+
 export function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();

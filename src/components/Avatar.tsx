@@ -7,9 +7,10 @@ interface Props {
   size?: number;
   group?: boolean;
   online?: boolean;
+  photo?: string | null;
 }
 
-export function Avatar({ name, seed, size = 48, group = false, online = false }: Props) {
+export function Avatar({ name, seed, size = 48, group = false, online = false, photo = null }: Props) {
   return (
     <div
       className="avatar"
@@ -20,7 +21,13 @@ export function Avatar({ name, seed, size = 48, group = false, online = false }:
         background: group ? "#8696a0" : avatarColor(seed ?? name),
       }}
     >
-      {group ? <Icon name="group" size={size * 0.55} /> : initials(name)}
+      {photo && !group ? (
+        <img className="avatar-photo" src={photo} alt="" />
+      ) : group ? (
+        <Icon name="group" size={size * 0.55} />
+      ) : (
+        initials(name)
+      )}
       {online && <span className="avatar-online" />}
     </div>
   );
