@@ -52,7 +52,7 @@ export function toMessage(snap: QueryDocumentSnapshot<DocumentData>): Message {
     senderId: data.senderId,
     type: data.type,
     text: data.text ?? "",
-    mediaUrl: data.mediaUrl ?? null,
+    mediaData: data.mediaData ?? null,
     duration: data.duration ?? null,
     width: data.width ?? null,
     height: data.height ?? null,

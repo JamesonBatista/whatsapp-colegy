@@ -121,11 +121,26 @@ service cloud.firestore {
 
         allow create: if isApproved()
           && inChat(chatId)
-          && request.resource.data.keys().hasOnly(['senderId', 'type', 'text', 'mediaUrl', 'mediaPath', 'duration', 'width', 'height', 'createdAt'])
+          && request.resource.data.keys().hasOnly(['senderId', 'type', 'text', 'mediaData', 'duration', 'width', 'height', 'createdAt'])
           && request.resource.data.senderId == request.auth.uid
           && request.resource.data.type in ['text', 'image', 'audio']
           && request.resource.data.createdAt == request.time
-          && (!('text' in request.resource.data) || (request.resource.data.text is string && request.resource.data.text.size() <= 4000));
+          && (!('text' in request.resource.data) || (request.resource.data.text is string && request.resource.data.text.size() <= 4000))
+          && (
+            (request.resource.data.type == 'text' && !('mediaData' in request.resource.data))
+            || (
+              request.resource.data.type == 'image'
+              && request.resource.data.mediaData is string
+              && request.resource.data.mediaData.size() <= 950000
+              && request.resource.data.mediaData.matches('data:image/(jpeg|png|webp);base64,.*')
+            )
+            || (
+              request.resource.data.type == 'audio'
+              && request.resource.data.mediaData is string
+              && request.resource.data.mediaData.size() <= 950000
+              && request.resource.data.mediaData.matches('data:audio/(webm|mp4|ogg);.*base64,.*')
+            )
+          );
 
         allow update, delete: if false;
       }

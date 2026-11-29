@@ -21,7 +21,6 @@ import {
   where,
   writeBatch,
 } from "firebase/firestore";
-import { getBytes, ref, uploadBytes } from "firebase/storage";
 
 let env: RulesTestEnvironment;
 
@@ -72,7 +71,6 @@ beforeAll(async () => {
   env = await initializeTestEnvironment({
     projectId: "demo-colegy",
     firestore: { rules: readFileSync("firestore.rules", "utf8") },
-    storage: { rules: readFileSync("storage.rules", "utf8") },
   });
 });
 
@@ -82,7 +80,6 @@ afterAll(async () => {
 
 beforeEach(async () => {
   await env.clearFirestore();
-  await env.clearStorage();
 });
 
 describe("users and admin", () => {
@@ -361,29 +358,63 @@ describe("calls", () => {
   });
 });
 
-describe("storage", () => {
-  const bytes = new Uint8Array([1, 2, 3, 4]);
+describe("inline media in messages", () => {
+  const tinyJpeg = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
+  const tinyAudio = "data:audio/webm;codecs=opus;base64,GkXfo0AgQoaBAUL3gQFC";
 
-  it("lets chat members upload and read media", async () => {
+  function message(overrides: Record<string, unknown>) {
+    return {
+      senderId: BIA,
+      type: "text",
+      text: "",
+      createdAt: serverTimestamp(),
+      ...overrides,
+    };
+  }
+
+  it("lets members send photos and voice notes as data URLs", async () => {
     await seed();
-    const ana = env.authenticatedContext(ANA).storage();
-    const bia = env.authenticatedContext(BIA).storage();
-    await assertSucceeds(uploadBytes(ref(ana, `chats/${chatId}/photo.jpg`), bytes, { contentType: "image/jpeg" }));
-    await assertSucceeds(uploadBytes(ref(ana, `chats/${chatId}/voice.webm`), bytes, { contentType: "audio/webm" }));
-    await assertSucceeds(getBytes(ref(bia, `chats/${chatId}/photo.jpg`)));
+    const bia = env.authenticatedContext(BIA).firestore();
+    const messages = collection(bia, "chats", chatId, "messages");
+    await assertSucceeds(addDoc(messages, message({ type: "image", mediaData: tinyJpeg, width: 10, height: 10 })));
+    await assertSucceeds(addDoc(messages, message({ type: "audio", mediaData: tinyAudio, duration: 3 })));
   });
 
-  it("rejects outsiders, bad types and rewrites", async () => {
+  it("rejects media that is not an image or audio data URL", async () => {
     await seed();
-    const ana = env.authenticatedContext(ANA).storage();
-    const clo = env.authenticatedContext(CLO).storage();
-    const newbie = env.authenticatedContext(NEWBIE).storage();
-    await assertSucceeds(uploadBytes(ref(ana, `chats/${chatId}/second.jpg`), bytes, { contentType: "image/jpeg" }));
-    await assertFails(uploadBytes(ref(clo, `chats/${chatId}/x.jpg`), bytes, { contentType: "image/jpeg" }));
-    await assertFails(getBytes(ref(clo, `chats/${chatId}/second.jpg`)));
-    await assertFails(uploadBytes(ref(newbie, `chats/${chatId}/x.jpg`), bytes, { contentType: "image/jpeg" }));
-    await assertFails(uploadBytes(ref(ana, `chats/${chatId}/script.html`), bytes, { contentType: "text/html" }));
-    await assertFails(uploadBytes(ref(ana, `chats/${chatId}/second.jpg`), bytes, { contentType: "image/jpeg" }));
-    await assertFails(uploadBytes(ref(ana, `chats/nonexistent/x.jpg`), bytes, { contentType: "image/jpeg" }));
+    const bia = env.authenticatedContext(BIA).firestore();
+    const messages = collection(bia, "chats", chatId, "messages");
+    await assertFails(addDoc(messages, message({ type: "image", mediaData: "data:text/html;base64,PGgxPg==" })));
+    await assertFails(addDoc(messages, message({ type: "image", mediaData: "https://evil.example/x.jpg" })));
+    await assertFails(addDoc(messages, message({ type: "audio", mediaData: tinyJpeg })));
+    await assertFails(addDoc(messages, message({ type: "image" })));
+  });
+
+  it("rejects media larger than the limit so documents stay under Firestore's 1 MiB cap", async () => {
+    await seed();
+    const bia = env.authenticatedContext(BIA).firestore();
+    const messages = collection(bia, "chats", chatId, "messages");
+    const huge = "data:image/jpeg;base64," + "A".repeat(960_000);
+    await assertFails(addDoc(messages, message({ type: "image", mediaData: huge })));
+  });
+
+  it("does not let text messages carry media", async () => {
+    await seed();
+    const bia = env.authenticatedContext(BIA).firestore();
+    const messages = collection(bia, "chats", chatId, "messages");
+    await assertFails(addDoc(messages, message({ type: "text", text: "oi", mediaData: tinyJpeg })));
+  });
+
+  it("keeps media private to the chat members", async () => {
+    await seed();
+    const bia = env.authenticatedContext(BIA).firestore();
+    const clo = env.authenticatedContext(CLO).firestore();
+    const newbie = env.authenticatedContext(NEWBIE).firestore();
+    const ref = await addDoc(collection(bia, "chats", chatId, "messages"), message({ type: "image", mediaData: tinyJpeg }));
+    await assertSucceeds(getDoc(doc(env.authenticatedContext(ANA).firestore(), "chats", chatId, "messages", ref.id)));
+    await assertFails(getDoc(doc(clo, "chats", chatId, "messages", ref.id)));
+    await assertFails(
+      addDoc(collection(newbie, "chats", chatId, "messages"), message({ senderId: NEWBIE, type: "image", mediaData: tinyJpeg })),
+    );
   });
 });

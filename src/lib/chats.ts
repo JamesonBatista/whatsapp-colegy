@@ -8,16 +8,14 @@ import {
   updateDoc,
   writeBatch,
 } from "firebase/firestore";
-import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
-import { db, storage } from "../firebase";
+import { db } from "../firebase";
 import { directChatId } from "./format";
 import type { MessageType } from "../types";
 
 export interface OutgoingMessage {
   type: MessageType;
   text?: string;
-  mediaUrl?: string;
-  mediaPath?: string;
+  mediaData?: string;
   duration?: number;
   width?: number;
   height?: number;
@@ -76,8 +74,7 @@ export async function sendMessage(
     text,
     createdAt: serverTimestamp(),
   };
-  if (message.mediaUrl) payload.mediaUrl = message.mediaUrl;
-  if (message.mediaPath) payload.mediaPath = message.mediaPath;
+  if (message.mediaData) payload.mediaData = message.mediaData;
   if (message.duration !== undefined) payload.duration = message.duration;
   if (message.width !== undefined) payload.width = message.width;
   if (message.height !== undefined) payload.height = message.height;
@@ -101,15 +98,4 @@ export async function markChatRead(chatId: string, uid: string): Promise<void> {
     [`unread.${uid}`]: 0,
     [`lastReadAt.${uid}`]: serverTimestamp(),
   });
-}
-
-export async function uploadChatMedia(
-  chatId: string,
-  blob: Blob,
-  extension: string,
-): Promise<{ url: string; path: string }> {
-  const path = `chats/${chatId}/${crypto.randomUUID()}.${extension}`;
-  const fileRef = ref(storage, path);
-  await uploadBytes(fileRef, blob, { contentType: blob.type });
-  return { url: await getDownloadURL(fileRef), path };
 }

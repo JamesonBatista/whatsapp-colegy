@@ -1,24 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { audioExtension, fitWithin } from "./media";
+import { MAX_MEDIA_CHARS, fitWithin } from "./media";
 
 describe("fitWithin", () => {
   it("keeps small images unchanged", () => {
-    expect(fitWithin(800, 600, 1280)).toEqual({ width: 800, height: 600 });
+    expect(fitWithin(800, 600, 1024)).toEqual({ width: 800, height: 600 });
   });
 
   it("scales large landscape images", () => {
-    expect(fitWithin(4000, 3000, 1280)).toEqual({ width: 1280, height: 960 });
+    expect(fitWithin(4000, 3000, 1024)).toEqual({ width: 1024, height: 768 });
   });
 
   it("scales large portrait images", () => {
-    expect(fitWithin(3000, 4000, 1280)).toEqual({ width: 960, height: 1280 });
+    expect(fitWithin(3000, 4000, 1024)).toEqual({ width: 768, height: 1024 });
   });
 });
 
-describe("audioExtension", () => {
-  it("maps mime types", () => {
-    expect(audioExtension("audio/webm;codecs=opus")).toBe("webm");
-    expect(audioExtension("audio/mp4")).toBe("m4a");
-    expect(audioExtension("audio/ogg;codecs=opus")).toBe("ogg");
+describe("media limits", () => {
+  it("stays under the Firestore 1 MiB document limit with room for other fields", () => {
+    expect(MAX_MEDIA_CHARS).toBeLessThan(1024 * 1024 - 10_000);
   });
 });

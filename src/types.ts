@@ -35,7 +35,7 @@ export interface Message {
   senderId: string;
   type: MessageType;
   text: string;
-  mediaUrl: string | null;
+  mediaData: string | null;
   duration: number | null;
   width: number | null;
   height: number | null;
