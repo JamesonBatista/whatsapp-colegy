@@ -6,7 +6,7 @@ import { useCall } from "../call/CallContext";
 import { Avatar } from "../components/Avatar";
 import { Icon } from "../components/Icons";
 import { db } from "../firebase";
-import { ensureDirectChat, markChatRead, sendMessage, uploadChatMedia } from "../lib/chats";
+import { ensureDirectChat, markChatRead, sendMessage } from "../lib/chats";
 import { toChat, toMessage } from "../lib/convert";
 import {
   formatClock,
@@ -16,7 +16,7 @@ import {
   isOnline,
   otherMemberOfDirect,
 } from "../lib/format";
-import { audioExtension, prepareImage, startRecording, type Recording } from "../lib/media";
+import { MAX_RECORDING_SECONDS, prepareImage, startRecording, type Recording } from "../lib/media";
 import { useUserName, useUserProfile } from "../lib/userStore";
 import type { Chat, Message } from "../types";
 
@@ -80,19 +80,19 @@ function Bubble({
     <div className={`bubble-row ${mine ? "mine" : "theirs"}`}>
       <div className={`bubble ${message.type}`}>
         {showSender && !mine && <SenderName uid={message.senderId} />}
-        {message.type === "image" && message.mediaUrl && (
-          <button className="image-button" onClick={() => onOpenImage(message.mediaUrl!)} aria-label="Abrir foto">
+        {message.type === "image" && message.mediaData && (
+          <button className="image-button" onClick={() => onOpenImage(message.mediaData!)} aria-label="Abrir foto">
             <img
-              src={message.mediaUrl}
+              src={message.mediaData}
               alt="Foto enviada"
               loading="lazy"
               style={message.width && message.height ? { aspectRatio: `${message.width} / ${message.height}` } : undefined}
             />
           </button>
         )}
-        {message.type === "audio" && message.mediaUrl && (
+        {message.type === "audio" && message.mediaData && (
           <div className="audio-message">
-            <audio controls preload="metadata" src={message.mediaUrl} />
+            <audio controls preload="metadata" src={message.mediaData} />
             {message.duration ? <span className="audio-duration">{formatDuration(message.duration)}</span> : null}
           </div>
         )}
@@ -251,22 +251,10 @@ export function ChatView() {
     setUploading(true);
     setError(null);
     try {
-      if (!chat && directOtherUid) await ensureDirectChat(selfUid, directOtherUid);
-      let blob: Blob = file;
-      let width: number | undefined;
-      let height: number | undefined;
-      try {
-        const prepared = await prepareImage(file);
-        blob = prepared.blob;
-        width = prepared.width;
-        height = prepared.height;
-      } catch {
-        blob = file;
-      }
-      const { url, path } = await uploadChatMedia(chatId, blob, "jpg");
-      await send({ type: "image", mediaUrl: url, mediaPath: path, width, height });
+      const prepared = await prepareImage(file);
+      await send({ type: "image", mediaData: prepared.dataUrl, width: prepared.width, height: prepared.height });
     } catch {
-      setError("Não foi possível enviar a foto.");
+      setError("Não foi possível enviar a foto. Tente uma imagem menor.");
     } finally {
       setUploading(false);
       if (fileInput.current) fileInput.current.value = "";
@@ -276,7 +264,7 @@ export function ChatView() {
   const beginRecording = async () => {
     setError(null);
     try {
-      const handle = await startRecording();
+      const handle = await startRecording(() => void finishRecordingRef.current());
       setRecordSeconds(0);
       setRecording({ handle, startedAt: Date.now() });
     } catch {
@@ -295,16 +283,16 @@ export function ChatView() {
     setRecording(null);
     setUploading(true);
     try {
-      const { blob, duration } = await current.handle.stop();
-      if (!chat && directOtherUid) await ensureDirectChat(selfUid, directOtherUid);
-      const { url, path } = await uploadChatMedia(chatId, blob, audioExtension(blob.type));
-      await send({ type: "audio", mediaUrl: url, mediaPath: path, duration });
+      const { dataUrl, duration } = await current.handle.stop();
+      await send({ type: "audio", mediaData: dataUrl, duration });
     } catch {
-      setError("Não foi possível enviar o áudio.");
+      setError("Não foi possível enviar o áudio. Tente uma gravação mais curta.");
     } finally {
       setUploading(false);
     }
   };
+  const finishRecordingRef = useRef(finishRecording);
+  finishRecordingRef.current = finishRecording;
 
   if (chatState === "denied" || (chatState === "missing" && !directOtherUid)) {
     return (
@@ -404,7 +392,7 @@ export function ChatView() {
             </button>
             <div className="recording-indicator">
               <span className="rec-dot" />
-              Gravando {formatDuration(recordSeconds)}
+              Gravando {formatDuration(recordSeconds)} / {formatDuration(MAX_RECORDING_SECONDS)}
             </div>
             <button className="send-button" onClick={() => void finishRecording()} aria-label="Enviar áudio">
               <Icon name="send" />
