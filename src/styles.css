@@ -1086,3 +1086,15 @@ form input:focus {
   max-width: 90%;
   text-align: center;
 }
+
+.profile-scroll {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.form-title {
+  margin: 8px 0 14px;
+  font-size: 16px;
+  color: var(--green);
+}

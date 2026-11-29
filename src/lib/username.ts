@@ -46,6 +46,8 @@ export function authErrorMessage(code: string | undefined): string {
       return "Nome de usuário ou senha incorretos.";
     case "auth/weak-password":
       return "A senha é muito fraca. Use pelo menos 6 caracteres.";
+    case "auth/requires-recent-login":
+      return "Entre de novo no app e tente trocar a senha outra vez.";
     case "auth/too-many-requests":
       return "Muitas tentativas. Aguarde um pouco e tente de novo.";
     case "auth/network-request-failed":

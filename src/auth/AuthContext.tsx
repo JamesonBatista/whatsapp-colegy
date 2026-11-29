@@ -9,8 +9,11 @@ import {
   type ReactNode,
 } from "react";
 import {
+  EmailAuthProvider,
   createUserWithEmailAndPassword,
   onAuthStateChanged,
+  reauthenticateWithCredential,
+  updatePassword,
   signInWithEmailAndPassword,
   signOut as firebaseSignOut,
   updateProfile,
@@ -36,6 +39,7 @@ interface AuthValue {
   signOut: () => Promise<void>;
   claimAdmin: () => Promise<void>;
   updateDisplayName: (displayName: string) => Promise<void>;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthValue | null>(null);
@@ -139,6 +143,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await updateProfile(current, { displayName: name });
   }, []);
 
+  const changePassword = useCallback(async (currentPassword: string, newPassword: string) => {
+    const current = auth.currentUser;
+    if (!current?.email) return;
+    await reauthenticateWithCredential(current, EmailAuthProvider.credential(current.email, currentPassword));
+    await updatePassword(current, newPassword);
+  }, []);
+
   const value = useMemo<AuthValue>(
     () => ({
       loading: !authReady || (!!user && !profileReady),
@@ -151,8 +162,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signOut,
       claimAdmin,
       updateDisplayName,
+      changePassword,
     }),
-    [authReady, user, profile, profileReady, adminUid, signUp, signIn, signOut, claimAdmin, updateDisplayName],
+    [authReady, user, profile, profileReady, adminUid, signUp, signIn, signOut, claimAdmin, updateDisplayName, changePassword],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
