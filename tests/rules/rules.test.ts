@@ -10,6 +10,7 @@ import {
   addDoc,
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -416,5 +417,80 @@ describe("inline media in messages", () => {
     await assertFails(
       addDoc(collection(newbie, "chats", chatId, "messages"), message({ senderId: NEWBIE, type: "image", mediaData: tinyJpeg })),
     );
+  });
+});
+
+describe("profile photos, wallpaper and stickers", () => {
+  const jpeg = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
+  const webp = "data:image/webp;base64,UklGRg==";
+  const gif = "data:image/gif;base64,R0lGODlhAQABAAAAACw=";
+
+  it("lets people set, change and remove only their own profile photo", async () => {
+    await seed();
+    const ana = env.authenticatedContext(ANA).firestore();
+    await assertSucceeds(updateDoc(doc(ana, "users", ANA), { photoData: jpeg }));
+    await assertSucceeds(updateDoc(doc(ana, "users", ANA), { photoData: deleteField() }));
+    await assertFails(updateDoc(doc(ana, "users", BIA), { photoData: jpeg }));
+  });
+
+  it("rejects profile photos that are not small JPEG data URLs", async () => {
+    await seed();
+    const ana = env.authenticatedContext(ANA).firestore();
+    await assertFails(updateDoc(doc(ana, "users", ANA), { photoData: "https://evil.example/a.jpg" }));
+    await assertFails(updateDoc(doc(ana, "users", ANA), { photoData: "data:image/svg+xml;base64,PHN2Zz4=" }));
+    await assertFails(updateDoc(doc(ana, "users", ANA), { photoData: "data:image/jpeg;base64," + "A".repeat(61_000) }));
+  });
+
+  it("shows profile photos to approved contacts but not to pending accounts", async () => {
+    await seed();
+    const ana = env.authenticatedContext(ANA).firestore();
+    await assertSucceeds(updateDoc(doc(ana, "users", ANA), { photoData: jpeg }));
+    const bia = env.authenticatedContext(BIA).firestore();
+    const snap = await assertSucceeds(getDoc(doc(bia, "users", ANA)));
+    if (snap.data()?.photoData !== jpeg) throw new Error("photo not visible to contact");
+    await assertFails(getDoc(doc(env.authenticatedContext(NEWBIE).firestore(), "users", ANA)));
+  });
+
+  it("keeps chat wallpaper private to its owner and validates it", async () => {
+    await seed();
+    const ana = env.authenticatedContext(ANA).firestore();
+    const bia = env.authenticatedContext(BIA).firestore();
+    await assertSucceeds(setDoc(doc(ana, "userSettings", ANA), { wallpaper: { kind: "preset", value: "rosa" } }));
+    await assertSucceeds(setDoc(doc(ana, "userSettings", ANA), { wallpaper: { kind: "image", value: jpeg } }));
+    await assertSucceeds(getDoc(doc(ana, "userSettings", ANA)));
+    await assertFails(getDoc(doc(bia, "userSettings", ANA)));
+    await assertFails(setDoc(doc(bia, "userSettings", ANA), { wallpaper: { kind: "preset", value: "rosa" } }));
+    await assertFails(setDoc(doc(ana, "userSettings", ANA), { wallpaper: { kind: "image", value: "https://evil.example/x.jpg" } }));
+    await assertFails(setDoc(doc(ana, "userSettings", ANA), { wallpaper: { kind: "image", value: "data:image/jpeg;base64," + "A".repeat(330_000) } }));
+    await assertFails(setDoc(doc(ana, "userSettings", ANA), { wallpaper: { kind: "script", value: "x" } }));
+    await assertFails(setDoc(doc(env.authenticatedContext(NEWBIE).firestore(), "userSettings", NEWBIE), { wallpaper: { kind: "preset", value: "rosa" } }));
+  });
+
+  it("lets people keep their own custom stickers, privately and within size limits", async () => {
+    await seed();
+    const ana = env.authenticatedContext(ANA).firestore();
+    const bia = env.authenticatedContext(BIA).firestore();
+    const ref = await assertSucceeds(addDoc(collection(ana, "users", ANA, "stickers"), { data: webp, createdAt: serverTimestamp() }));
+    await assertSucceeds(getDocs(collection(ana, "users", ANA, "stickers")));
+    await assertFails(getDocs(collection(bia, "users", ANA, "stickers")));
+    await assertFails(addDoc(collection(bia, "users", ANA, "stickers"), { data: webp, createdAt: serverTimestamp() }));
+    await assertFails(addDoc(collection(ana, "users", ANA, "stickers"), { data: gif, createdAt: serverTimestamp() }));
+    await assertFails(addDoc(collection(ana, "users", ANA, "stickers"), { data: "data:image/png;base64," + "A".repeat(210_000), createdAt: serverTimestamp() }));
+    await assertFails(deleteDoc(doc(bia, "users", ANA, "stickers", ref.id)));
+    await assertSucceeds(deleteDoc(doc(ana, "users", ANA, "stickers", ref.id)));
+  });
+
+  it("accepts sticker and GIF messages and rejects malformed ones", async () => {
+    await seed();
+    const bia = env.authenticatedContext(BIA).firestore();
+    const messages = collection(bia, "chats", chatId, "messages");
+    const base = { senderId: BIA, createdAt: serverTimestamp() };
+    await assertSucceeds(addDoc(messages, { ...base, type: "sticker", text: "😂" }));
+    await assertSucceeds(addDoc(messages, { ...base, type: "sticker", text: "", mediaData: webp }));
+    await assertSucceeds(addDoc(messages, { ...base, type: "image", text: "", mediaData: gif }));
+    await assertFails(addDoc(messages, { ...base, type: "sticker", text: "" }));
+    await assertFails(addDoc(messages, { ...base, type: "sticker", text: "x".repeat(17) }));
+    await assertFails(addDoc(messages, { ...base, type: "sticker", text: "", mediaData: gif }));
+    await assertFails(addDoc(messages, { ...base, type: "sticker", text: "", mediaData: "data:image/webp;base64," + "A".repeat(210_000) }));
   });
 });

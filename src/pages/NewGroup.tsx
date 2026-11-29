@@ -55,7 +55,7 @@ export function NewGroup() {
         {loading && <div className="empty">Carregando...</div>}
         {contacts.map((contact) => (
           <label key={contact.uid} className="chat-row selectable">
-            <Avatar name={contact.displayName} seed={contact.uid} />
+            <Avatar name={contact.displayName} seed={contact.uid} photo={contact.photoData} />
             <div className="chat-row-body">
               <div className="chat-row-name">{contact.displayName}</div>
               <div className="chat-row-preview">@{contact.username}</div>

@@ -69,10 +69,18 @@ service cloud.firestore {
       allow update: if signedIn() && (
         (
           request.auth.uid == uid
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'lastSeen'])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'lastSeen', 'photoData'])
           && request.resource.data.displayName is string
           && request.resource.data.displayName.size() >= 1
           && request.resource.data.displayName.size() <= 40
+          && (
+            !('photoData' in request.resource.data)
+            || (
+              request.resource.data.photoData is string
+              && request.resource.data.photoData.size() <= 60000
+              && request.resource.data.photoData.matches('data:image/jpeg;base64,.*')
+            )
+          )
         )
         || (
           isAdmin()
@@ -82,6 +90,38 @@ service cloud.firestore {
       );
 
       allow delete: if false;
+    }
+
+    // Preferências privadas de cada pessoa (plano de fundo das conversas).
+    match /userSettings/{uid} {
+      allow read: if isApproved() && request.auth.uid == uid;
+      allow create, update: if isApproved()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['wallpaper'])
+        && request.resource.data.wallpaper is map
+        && request.resource.data.wallpaper.keys().hasOnly(['kind', 'value'])
+        && request.resource.data.wallpaper.kind in ['preset', 'image']
+        && request.resource.data.wallpaper.value is string
+        && request.resource.data.wallpaper.value.size() <= 320000
+        && (
+          request.resource.data.wallpaper.kind == 'preset'
+          || request.resource.data.wallpaper.value.matches('data:image/jpeg;base64,.*')
+        );
+      allow delete: if isApproved() && request.auth.uid == uid;
+    }
+
+    // Figurinhas criadas pela própria pessoa a partir de fotos.
+    match /users/{uid}/stickers/{stickerId} {
+      allow read: if isApproved() && request.auth.uid == uid;
+      allow create: if isApproved()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['data', 'createdAt'])
+        && request.resource.data.data is string
+        && request.resource.data.data.size() <= 200000
+        && request.resource.data.data.matches('data:image/(jpeg|png|webp);base64,.*')
+        && request.resource.data.createdAt == request.time;
+      allow update: if false;
+      allow delete: if isApproved() && request.auth.uid == uid;
     }
 
     match /chats/{chatId} {
@@ -123,7 +163,7 @@ service cloud.firestore {
           && inChat(chatId)
           && request.resource.data.keys().hasOnly(['senderId', 'type', 'text', 'mediaData', 'duration', 'width', 'height', 'createdAt'])
           && request.resource.data.senderId == request.auth.uid
-          && request.resource.data.type in ['text', 'image', 'audio']
+          && request.resource.data.type in ['text', 'image', 'audio', 'sticker']
           && request.resource.data.createdAt == request.time
           && (!('text' in request.resource.data) || (request.resource.data.text is string && request.resource.data.text.size() <= 4000))
           && (
@@ -132,13 +172,24 @@ service cloud.firestore {
               request.resource.data.type == 'image'
               && request.resource.data.mediaData is string
               && request.resource.data.mediaData.size() <= 950000
-              && request.resource.data.mediaData.matches('data:image/(jpeg|png|webp);base64,.*')
+              && request.resource.data.mediaData.matches('data:image/(jpeg|png|webp|gif);base64,.*')
             )
             || (
               request.resource.data.type == 'audio'
               && request.resource.data.mediaData is string
               && request.resource.data.mediaData.size() <= 950000
               && request.resource.data.mediaData.matches('data:audio/(webm|mp4|ogg);.*base64,.*')
+            )
+            || (
+              request.resource.data.type == 'sticker'
+              && (
+                (!('mediaData' in request.resource.data) && request.resource.data.text is string && request.resource.data.text.size() >= 1 && request.resource.data.text.size() <= 16)
+                || (
+                  request.resource.data.mediaData is string
+                  && request.resource.data.mediaData.size() <= 200000
+                  && request.resource.data.mediaData.matches('data:image/(jpeg|png|webp);base64,.*')
+                )
+              )
             )
           );
 

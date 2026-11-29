@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router-dom";
 import { useAuth } from "../auth/AuthContext";
 import { useCall } from "../call/CallContext";
 import { Avatar } from "../components/Avatar";
+import { EmojiPanel, type StickerChoice } from "../components/EmojiPanel";
 import { Icon } from "../components/Icons";
 import { db } from "../firebase";
 import { ensureDirectChat, markChatRead, sendMessage } from "../lib/chats";
@@ -16,7 +17,16 @@ import {
   isOnline,
   otherMemberOfDirect,
 } from "../lib/format";
-import { MAX_RECORDING_SECONDS, prepareImage, startRecording, type Recording } from "../lib/media";
+import {
+  MAX_GIF_BYTES,
+  MAX_RECORDING_SECONDS,
+  prepareImage,
+  prepareSticker,
+  readGif,
+  startRecording,
+  type Recording,
+} from "../lib/media";
+import { useSettings, wallpaperIsDark, wallpaperStyle } from "../lib/settings";
 import { useUserName, useUserProfile } from "../lib/userStore";
 import type { Chat, Message } from "../types";
 
@@ -76,6 +86,28 @@ function Bubble({
   onOpenImage: (url: string) => void;
 }) {
   const mine = message.senderId === selfUid;
+
+  if (message.type === "sticker") {
+    return (
+      <div className={`bubble-row ${mine ? "mine" : "theirs"}`}>
+        <div className="sticker-message">
+          {showSender && !mine && <SenderName uid={message.senderId} />}
+          {message.mediaData ? (
+            <img src={message.mediaData} alt="Figurinha" className="sticker-image" />
+          ) : (
+            <div className="sticker-big-emoji" role="img" aria-label="Figurinha">
+              {message.text}
+            </div>
+          )}
+          <div className="sticker-meta">
+            <span>{formatClock(message.createdAt)}</span>
+            {mine && <Ticks message={message} chat={chat} selfUid={selfUid} />}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={`bubble-row ${mine ? "mine" : "theirs"}`}>
       <div className={`bubble ${message.type}`}>
@@ -122,6 +154,9 @@ export function ChatView() {
   const [recording, setRecording] = useState<{ handle: Recording; startedAt: number } | null>(null);
   const [recordSeconds, setRecordSeconds] = useState(0);
   const [lightbox, setLightbox] = useState<string | null>(null);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const { wallpaper, stickers, addSticker, removeSticker } = useSettings();
+  const textInput = useRef<HTMLTextAreaElement>(null);
   const [visible, setVisible] = useState(document.visibilityState === "visible");
   const listRef = useRef<HTMLDivElement>(null);
   const stickToBottom = useRef(true);
@@ -246,6 +281,51 @@ export function ChatView() {
     }
   };
 
+  const insertEmoji = (emoji: string) => {
+    const input = textInput.current;
+    const start = input?.selectionStart ?? text.length;
+    const end = input?.selectionEnd ?? text.length;
+    const next = text.slice(0, start) + emoji + text.slice(end);
+    setText(next);
+    window.requestAnimationFrame(() => {
+      input?.focus();
+      const caret = start + emoji.length;
+      input?.setSelectionRange(caret, caret);
+    });
+  };
+
+  const sendSticker = (choice: StickerChoice) => {
+    setPanelOpen(false);
+    if (choice.kind === "emoji") void send({ type: "sticker", text: choice.text });
+    else void send({ type: "sticker", mediaData: choice.data });
+  };
+
+  const createSticker = async (file: File) => {
+    setUploading(true);
+    setError(null);
+    try {
+      await addSticker(await prepareSticker(file));
+    } catch {
+      setError("Não foi possível criar a figurinha com essa imagem.");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const sendGif = async (file: File) => {
+    setUploading(true);
+    setError(null);
+    try {
+      const dataUrl = await readGif(file);
+      setPanelOpen(false);
+      await send({ type: "image", mediaData: dataUrl });
+    } catch {
+      setError(`Escolha um arquivo GIF de até ${Math.round(MAX_GIF_BYTES / 1000)} KB.`);
+    } finally {
+      setUploading(false);
+    }
+  };
+
   const onPickImage = async (file: File | undefined) => {
     if (!file) return;
     setUploading(true);
@@ -337,7 +417,7 @@ export function ChatView() {
         <Link to="/" className="icon-button back" aria-label="Voltar">
           <Icon name="back" />
         </Link>
-        <Avatar name={title} seed={otherUid ?? chatId} size={40} group={isGroup} online={!isGroup && isOnline(other?.lastSeen ?? null)} />
+        <Avatar name={title} seed={otherUid ?? chatId} size={40} group={isGroup} photo={other?.photoData} online={!isGroup && isOnline(other?.lastSeen ?? null)} />
         <div className="chat-title">
           <h2>{title}</h2>
           <div className="chat-subtitle">{subtitle}</div>
@@ -354,7 +434,12 @@ export function ChatView() {
         )}
       </header>
 
-      <div className="messages" ref={listRef} onScroll={onScroll}>
+      <div
+        className={`messages ${wallpaperIsDark(wallpaper) ? "dark-wallpaper" : ""}`}
+        ref={listRef}
+        onScroll={onScroll}
+        style={wallpaperStyle(wallpaper)}
+      >
         {chatState === undefined && <div className="empty">Carregando...</div>}
         {chatState === "missing" && <div className="empty hint-box">Diga oi para {title}!</div>}
         {items.map((item) =>
@@ -384,6 +469,19 @@ export function ChatView() {
         </div>
       )}
 
+      {panelOpen && !recording && (
+        <EmojiPanel
+          stickers={stickers}
+          busy={uploading}
+          onEmoji={insertEmoji}
+          onSticker={sendSticker}
+          onAddSticker={(file) => void createSticker(file)}
+          onRemoveSticker={(id) => void removeSticker(id)}
+          onGif={(file) => void sendGif(file)}
+          onClose={() => setPanelOpen(false)}
+        />
+      )}
+
       <footer className="composer">
         {recording ? (
           <>
@@ -400,6 +498,14 @@ export function ChatView() {
           </>
         ) : (
           <>
+            <button
+              className={`icon-button ${panelOpen ? "active" : ""}`}
+              onClick={() => setPanelOpen((open) => !open)}
+              aria-label="Emojis, figurinhas e GIFs"
+              aria-expanded={panelOpen}
+            >
+              <Icon name="emoji" />
+            </button>
             <button className="icon-button" onClick={() => fileInput.current?.click()} disabled={uploading} aria-label="Enviar foto">
               <Icon name="image" />
             </button>
@@ -411,6 +517,7 @@ export function ChatView() {
               onChange={(e) => void onPickImage(e.target.files?.[0])}
             />
             <textarea
+              ref={textInput}
               rows={1}
               value={text}
               onChange={(e) => setText(e.target.value)}

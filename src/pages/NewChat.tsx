@@ -71,7 +71,7 @@ export function NewChat() {
         )}
         {visible.map((contact) => (
           <button key={contact.uid} className="chat-row" onClick={() => navigate(`/c/${directChatId(selfUid, contact.uid)}`)}>
-            <Avatar name={contact.displayName} seed={contact.uid} />
+            <Avatar name={contact.displayName} seed={contact.uid} photo={contact.photoData} />
             <div className="chat-row-body">
               <div className="chat-row-name">{contact.displayName}</div>
               <div className="chat-row-preview">@{contact.username} {formatLastSeen(contact.lastSeen) && `· ${formatLastSeen(contact.lastSeen)}`}</div>

@@ -1,4 +1,4 @@
-# Colegy Chat
+# Conversas
 
 App de conversas para a Sophia e as amigas da escola, no estilo do WhatsApp. Funciona no navegador e pode ser instalado na tela inicial do Android e do iPhone (PWA). Feito com React, TypeScript e Firebase.
 
@@ -6,6 +6,7 @@ App de conversas para a Sophia e as amigas da escola, no estilo do WhatsApp. Fun
 
 - Conversas 1 a 1 e em grupo, em tempo real
 - Mensagens de texto, fotos e mensagens de voz (tudo no plano gratuito do Firebase, sem Storage)
+- Foto de perfil, plano de fundo da conversa (cores prontas ou uma foto da galeria), emojis, figurinhas (prontas ou feitas de uma foto) e GIFs animados
 - Status de enviada e lida (dois tracinhos azuis), contador de não lidas, "online" e "visto por último"
 - Chamadas de voz e de vídeo 1 a 1 (WebRTC)
 - Login com nome de usuário e senha, sem e-mail
@@ -70,7 +71,9 @@ VITE_USE_EMULATORS=true npm run dev     # em outro
 - Chamadas são apenas 1 a 1 (sem chamada em grupo).
 - **Fotos e áudios ficam dentro da mensagem no Firestore**, que tem limite de 1 MiB por documento. Por isso as fotos são reduzidas e os áudios têm no máximo 60 segundos. Quando o app ficar grande, a alternativa é migrar a mídia para o Storage, que exige o plano Blaze.
 - O administrador consegue ver o nome e o usuário de todas as contas, e o dono do projeto Firebase tem acesso técnico aos dados. Não há criptografia ponta a ponta.
-- Sem apagar ou editar mensagens, sem foto de perfil e sem adicionar pessoas a um grupo depois de criado.
+- **GIFs** são enviados a partir do aparelho (arquivo .gif de até 680 KB, porque GIF animado não pode ser recomprimido). Não há busca de GIFs na internet, que exigiria chave de API de terceiros.
+- Foto de perfil, plano de fundo e figurinhas próprias também ficam no Firestore e são reduzidos antes de salvar. O plano de fundo vale só para quem o escolheu.
+- Sem apagar ou editar mensagens e sem adicionar pessoas a um grupo depois de criado.
 
 ## Segurança
 

@@ -80,7 +80,8 @@ export function avatarColor(seed: string): string {
   return AVATAR_COLORS[Math.abs(hash) % AVATAR_COLORS.length];
 }
 
-export function messagePreview(type: "text" | "image" | "audio", text: string): string {
+export function messagePreview(type: "text" | "image" | "audio" | "sticker", text: string): string {
+  if (type === "sticker") return "Figurinha";
   if (type === "image") return text ? `Foto: ${text}` : "Foto";
   if (type === "audio") return "Mensagem de voz";
   return text;

@@ -71,7 +71,7 @@ export function AdminPanel() {
                 {rows.length === 0 && <div className="empty small">{section.empty}</div>}
                 {rows.map((row) => (
                   <div className="admin-row" key={row.uid}>
-                    <Avatar name={row.displayName} seed={row.uid} size={44} />
+                    <Avatar name={row.displayName} seed={row.uid} size={44} photo={row.photoData} />
                     <div className="chat-row-body">
                       <div className="chat-row-name">{row.displayName}</div>
                       <div className="chat-row-preview">@{row.username}</div>
