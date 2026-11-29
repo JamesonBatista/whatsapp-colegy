@@ -1,0 +1,164 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function adminPath() {
+      return /databases/$(database)/documents/meta/admin;
+    }
+
+    function isAdmin() {
+      return signedIn()
+        && exists(adminPath())
+        && get(adminPath()).data.uid == request.auth.uid;
+    }
+
+    function isApproved() {
+      return signedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'approved';
+    }
+
+    function chatMembers(chatId) {
+      return get(/databases/$(database)/documents/chats/$(chatId)).data.members;
+    }
+
+    function inChat(chatId) {
+      return exists(/databases/$(database)/documents/chats/$(chatId))
+        && request.auth.uid in chatMembers(chatId);
+    }
+
+    function inCall(callId) {
+      let call = get(/databases/$(database)/documents/calls/$(callId)).data;
+      return request.auth.uid == call.callerId || request.auth.uid == call.calleeId;
+    }
+
+    // O primeiro usuario a criar este documento vira o administrador.
+    // "create" so funciona enquanto o documento nao existe; depois fica imutavel.
+    match /meta/admin {
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['uid'])
+        && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    match /users/{uid} {
+      allow read: if signedIn() && (
+        request.auth.uid == uid
+        || isAdmin()
+        || (isApproved() && resource.data.status == 'approved')
+      );
+
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['username', 'displayName', 'status', 'createdAt', 'lastSeen'])
+        && request.resource.data.status == 'pending'
+        && request.resource.data.username is string
+        && request.resource.data.username.size() >= 3
+        && request.resource.data.username.size() <= 20
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() >= 1
+        && request.resource.data.displayName.size() <= 40
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if signedIn() && (
+        (
+          request.auth.uid == uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'lastSeen'])
+          && request.resource.data.displayName is string
+          && request.resource.data.displayName.size() >= 1
+          && request.resource.data.displayName.size() <= 40
+        )
+        || (
+          isAdmin()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+          && request.resource.data.status in ['pending', 'approved', 'blocked']
+        )
+      );
+
+      allow delete: if false;
+    }
+
+    match /chats/{chatId} {
+      allow get: if isApproved() && (resource == null || request.auth.uid in resource.data.members);
+      allow list: if isApproved() && request.auth.uid in resource.data.members;
+
+      allow create: if isApproved()
+        && request.auth.uid in request.resource.data.members
+        && request.resource.data.keys().hasOnly(['isGroup', 'members', 'name', 'createdBy', 'createdAt', 'lastMessage', 'lastMessageAt', 'unread', 'lastReadAt'])
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && (
+          (
+            request.resource.data.isGroup == false
+            && request.resource.data.members.size() == 2
+            && chatId == request.resource.data.members[0] + '_' + request.resource.data.members[1]
+          )
+          || (
+            request.resource.data.isGroup == true
+            && request.resource.data.members.size() >= 2
+            && request.resource.data.members.size() <= 50
+            && request.resource.data.name is string
+            && request.resource.data.name.size() >= 1
+            && request.resource.data.name.size() <= 50
+          )
+        );
+
+      allow update: if isApproved()
+        && request.auth.uid in resource.data.members
+        && request.resource.data.members == resource.data.members
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastMessage', 'lastMessageAt', 'unread', 'lastReadAt']);
+
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow read: if isApproved() && inChat(chatId);
+
+        allow create: if isApproved()
+          && inChat(chatId)
+          && request.resource.data.keys().hasOnly(['senderId', 'type', 'text', 'mediaUrl', 'mediaPath', 'duration', 'width', 'height', 'createdAt'])
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.type in ['text', 'image', 'audio']
+          && request.resource.data.createdAt == request.time
+          && (!('text' in request.resource.data) || (request.resource.data.text is string && request.resource.data.text.size() <= 4000));
+
+        allow update, delete: if false;
+      }
+    }
+
+    match /calls/{callId} {
+      allow read: if isApproved() && (
+        request.auth.uid == resource.data.callerId
+        || request.auth.uid == resource.data.calleeId
+      );
+
+      allow create: if isApproved()
+        && request.resource.data.callerId == request.auth.uid
+        && request.resource.data.calleeId != request.auth.uid
+        && request.resource.data.status == 'ringing'
+        && request.resource.data.type in ['audio', 'video']
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if isApproved()
+        && (request.auth.uid == resource.data.callerId || request.auth.uid == resource.data.calleeId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'answer'])
+        && request.resource.data.status in ['active', 'ended', 'rejected', 'missed'];
+
+      allow delete: if false;
+
+      match /candidates/{candidateId} {
+        allow read: if isApproved() && inCall(callId);
+        allow create: if isApproved()
+          && inCall(callId)
+          && request.resource.data.keys().hasOnly(['from', 'candidate'])
+          && request.resource.data.from in ['caller', 'callee'];
+        allow update, delete: if false;
+      }
+    }
+  }
+}
