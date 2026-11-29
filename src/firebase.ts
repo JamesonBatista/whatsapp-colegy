@@ -19,6 +19,7 @@ const firebaseConfig = {
 };
 
 const useEmulators = import.meta.env.VITE_USE_EMULATORS === "true";
+const usePersistentCache = !useEmulators || import.meta.env.VITE_PERSISTENT_CACHE === "true";
 
 export const app = initializeApp(
   useEmulators ? { ...firebaseConfig, projectId: "demo-colegy" } : firebaseConfig,
@@ -27,7 +28,7 @@ export const app = initializeApp(
 export const auth = getAuth(app);
 
 export const db = initializeFirestore(app, {
-  localCache: useEmulators ? undefined : persistentLocalCache({ tabManager: persistentMultipleTabManager() }),
+  localCache: usePersistentCache ? persistentLocalCache({ tabManager: persistentMultipleTabManager() }) : undefined,
 });
 
 if (useEmulators) {
